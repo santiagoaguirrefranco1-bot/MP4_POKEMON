@@ -15,11 +15,18 @@ import Vista.VistaJuego.Accion;
 
 import java.util.ArrayList;
 import java.util.List;
+import Modelo.Excepciones.AccionNoPermitidaException;
+import Modelo.Excepciones.CartaDesconocidaException;
+import Modelo.Excepciones.MazoInvalidoException;
 
 // CONTROLADOR del MVC.
 // Es el intermediario entre la Vista y el Modelo.
 // La vista avisa lo que hizo el usuario y este controlador decide que pedirle al modelo.
 public class ControladorJuego implements OyentePartida {
+    @FunctionalInterface
+    private interface AccionModelo {
+        void ejecutar() throws AccionNoPermitidaException;
+    }
     private final VistaJuego vista;
     private Partida partida;
 
@@ -54,18 +61,22 @@ public class ControladorJuego implements OyentePartida {
         }
 
         // El combo de la vista empieza en 0 y crearMazo empieza en 1.
-        Mazo mazo1 = FabricaCartas.crearMazo(vista.getMazo1() + 1);
-        Mazo mazo2 = FabricaCartas.crearMazo(vista.getMazo2() + 1);
-
-        if (!mazo1.esValido() || !mazo2.esValido()) {
-            vista.mostrarError("Alguno de los mazos no es valido");
-            return;
+        try {
+            Mazo mazo1 = FabricaCartas.crearMazo(vista.getMazo1() + 1);
+            Mazo mazo2 = FabricaCartas.crearMazo(vista.getMazo2() + 1);
+            mazo1.validar();
+            mazo2.validar();
+            iniciarPartida(new Jugador(nombre1, mazo1), new Jugador(nombre2, mazo2));
+        } catch (MazoInvalidoException e) {
+            vista.mostrarError("Mazo invalido: " + e.getMessage());
+        } catch (CartaDesconocidaException e) {
+            vista.mostrarError("El mazo tiene una carta desconocida: " + e.getMessage());
+        } catch (AccionNoPermitidaException e) {
+            vista.mostrarError("No se pudo preparar la partida: " + e.getMessage());
         }
-
-        iniciarPartida(new Jugador(nombre1, mazo1), new Jugador(nombre2, mazo2));
     }
 
-    private void iniciarPartida(Jugador j1, Jugador j2) {
+    private void iniciarPartida(Jugador j1, Jugador j2) throws AccionNoPermitidaException {
         partida = new Partida(j1, j2);
         partida.agregarOyente(this);
         vista.limpiarLog();
@@ -78,13 +89,18 @@ public class ControladorJuego implements OyentePartida {
     }
 
     // Cada jugador prepara su campo por separado para no ver la mano del otro.
-    private void prepararJugador(Jugador j, Jugador rival) {
+    private void prepararJugador(Jugador j, Jugador rival) throws AccionNoPermitidaException {
         vista.mostrarInfo("Preparacion", j.getNombre() + ", prepara tu campo. Que "
                 + rival.getNombre() + " no mire la pantalla");
         partida.repartirManoInicial(j);
 
         List<ClasePokemon> basicos = partida.getBasicosEnMano(j);
+        if (basicos.isEmpty()) {
+            throw new AccionNoPermitidaException(j.getNombre() + " no tiene Pokemon basicos en la mano.");}
         int i = vista.pedirOpcion(j.getNombre() + ": elige tu Pokemon activo", nombres(basicos), false);
+         if (i < 0) {
+            throw new AccionNoPermitidaException("Debes elegir un Pokemon activo.");
+        }
         partida.colocarActivoInicial(j, basicos.get(i));
 
         while (partida.puedeColocarMasEnBancoInicial(j)) {
@@ -123,6 +139,10 @@ public class ControladorJuego implements OyentePartida {
     // Acciones del tablero: la vista solo avisa cual se pidio.
 
     private void alAccion(Accion accion) {
+        if (partida == null) {
+            vista.mostrarError("No hay una partida en curso.");
+            return;
+        }
         switch (accion) {
             case ENERGIA -> alAdjuntarEnergia();
             case ENTRENADOR -> alJugarEntrenador();
@@ -130,15 +150,20 @@ public class ControladorJuego implements OyentePartida {
             case RETIRAR -> alRetirar();
             case EVOLUCIONAR -> alEvolucionar();
             case ATACAR -> alAtacar();
-            case PASAR -> despuesDeAccion(partida.pasarTurno());
+            case PASAR -> ejecutar(partida::pasarTurno);
         }
     }
 
     private void alAdjuntarEnergia() {
         List<ClasePokemon> enJuego = partida.getJugadorActual().getPokemonEnJuego();
+        if (enJuego.isEmpty()) {
+            vista.mostrarError("No tienes Pokemon en juego.");
+            return;
+        }
         int i = vista.pedirOpcion("A que Pokemon adjuntas la energia?", etiquetas(enJuego), true);
         if (i < 0) return;
-        despuesDeAccion(partida.adjuntarEnergia(enJuego.get(i)));
+        ClasePokemon destino = enJuego.get(i);
+        ejecutar(() -> partida.adjuntarEnergia(destino));
     }
 
     private void alJugarEntrenador() {
@@ -165,7 +190,8 @@ public class ControladorJuego implements OyentePartida {
             if (i < 0) return;
             objetivo = objetivos.get(i);
         }
-        despuesDeAccion(partida.jugarEntrenador(entrenador, objetivo));
+        ClasePokemon objetivoFinal = objetivo;
+        ejecutar(() -> partida.jugarEntrenador(entrenador, objetivoFinal));
     }
 
     private void alColocarEnBanco() {
@@ -178,7 +204,7 @@ public class ControladorJuego implements OyentePartida {
             vista.mostrarError(carta.getNombre() + " no es un Pokemon");
             return;
         }
-        despuesDeAccion(partida.colocarEnBanco(pokemon));
+        ejecutar(() -> partida.colocarEnBanco(pokemon));
     }
 
     private void alEvolucionar() {
@@ -203,7 +229,8 @@ public class ControladorJuego implements OyentePartida {
             if (i < 0) return;
             objetivo = objetivos.get(i);
         }
-        despuesDeAccion(partida.evolucionar(evolucion, objetivo));
+        ClasePokemon objetivoFinal = objetivo;
+        ejecutar(() -> partida.evolucionar(evolucion, objetivoFinal));
     }
 
     private void alRetirar() {
@@ -215,7 +242,7 @@ public class ControladorJuego implements OyentePartida {
         List<ClasePokemon> banco = partida.getJugadorActual().getBanco();
         int i = vista.pedirOpcion("Que Pokemon pasa a activo?", etiquetas(banco), true);
         if (i < 0) return;
-        despuesDeAccion(partida.retirar(i));
+        ejecutar(() -> partida.retirar(i));
     }
 
     private void alAtacar() {
@@ -233,15 +260,19 @@ public class ControladorJuego implements OyentePartida {
         }
         int i = vista.pedirOpcion("Elige un ataque", opciones, true);
         if (i < 0) return;
-        despuesDeAccion(partida.atacar(i));
+        ejecutar(() -> partida.atacar(i));
     }
 
     // Muestra el error si fallo. Si no, decide que pantalla toca despues de la accion.
-    private void despuesDeAccion(Partida.Resultado resultado) {
-        if (!resultado.exito()) {
-            vista.mostrarError(resultado.mensaje());
-            return;
+    private void ejecutar(AccionModelo accion) {
+        try {
+            accion.ejecutar();
+            despuesDeAccion();
+        } catch (AccionNoPermitidaException e) {
+            vista.mostrarError(e.getMessage());
         }
+    }
+    private void despuesDeAccion() {
         resolverNuevoActivoPendiente();
         if (partida.hayGanador()) {
             refrescar();                 // el tablero queda detras del mensaje final
@@ -259,8 +290,11 @@ public class ControladorJuego implements OyentePartida {
         if (pendiente == null) return;
         int i = vista.pedirOpcion(pendiente.getNombre() + ": elige tu nuevo Pokemon activo",
                 etiquetas(pendiente.getBanco()), false);
-        Partida.Resultado r = partida.elegirNuevoActivo(i);
-        if (!r.exito()) vista.mostrarError(r.mensaje());
+        try {
+            partida.elegirNuevoActivo(i);
+        } catch (AccionNoPermitidaException e) {
+            vista.mostrarError(e.getMessage());
+        }
     }
 
     // Actualizar la vista con el estado del modelo

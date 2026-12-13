@@ -424,6 +424,8 @@ public class VistaConsola implements VistaJuego {
                 int n = Integer.parseInt(linea);
                 if (n >= min && n <= max) return n;
             } catch (NumberFormatException e) {
+                System.out.println("Eso no es un numero: '" + linea + "'.");
+                continue;
             }
             System.out.println("Opcion invalida, Ingresa un numero entre " + min + " y " + max);
         }
