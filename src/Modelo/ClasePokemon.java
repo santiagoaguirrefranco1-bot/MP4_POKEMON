@@ -1,7 +1,9 @@
 package Modelo;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Deque;
 import java.util.List;
 
 public class ClasePokemon extends ClaseCarta {
@@ -12,7 +14,8 @@ public class ClasePokemon extends ClaseCarta {
     private final List<ClaseAtaque> ataques;
     private final List<ClaseTipo> energias = new ArrayList<>();
     //Atributos del mini proyecto 2
-    private ClasePokemon anterior;           // la carta que quedo debajo null si es basico
+    //Pila de evoluciones la carta inmediatamente anterior queda en el tope
+    private final Deque<ClasePokemon> cadenaPrevia = new ArrayDeque<>();
     private boolean listoParaEvolucionar;    // falso hasta que empiece el próximo turno de su dueño
 
     public ClasePokemon(String nombre, ClaseTipo tipo, int ps,
@@ -101,17 +104,45 @@ public class ClasePokemon extends ClaseCarta {
         int danio = previa.getPsMax() - previa.getPsActual();   //de la carta anterior a esta carta
         psActual = psMax - danio;
         energias.addAll(previa.getEnergias());
-        anterior = previa;
+        //Se copia la pila anterior y se apila la carta que evoluciona
+        cadenaPrevia.clear();
+        cadenaPrevia.addAll(previa.getCadenaPrevia());
+        cadenaPrevia.push(previa);
     }
 
+    // La carta inmediatamente anterior tope de la pila o null si es basico
     public ClasePokemon getAnterior(){
-        return anterior; 
+        return cadenaPrevia.peekFirst();
         }
+
+    //Todas las cartas anteriores, de la mas reciente a la mas antigua
+    public List<ClasePokemon> getCadenaPrevia() {
+        return List.copyOf(cadenaPrevia);
+    }
+
     public boolean isListoParaEvolucionar(){ 
         return listoParaEvolucionar; 
     }
     public void habilitarEvolucion(){ 
         listoParaEvolucionar = true; 
+    }
+
+    // Restaura el estado de un Pokemon en juego
+    public void restaurarEstado(int psActual, List<ClaseTipo> energias,boolean listoParaEvolucionar, ClasePokemon anterior) {
+        if (psActual < 0) psActual = 0;
+        if (psActual > psMax) psActual = psMax;
+        this.psActual = psActual;
+        this.energias.clear();
+        if (energias != null) {
+            this.energias.addAll(energias);
+        }
+        this.listoParaEvolucionar = listoParaEvolucionar;
+        //Se reconstruye la pila a partir de la evolucion inmediatamente anterior
+        cadenaPrevia.clear();
+        if (anterior != null) {
+            cadenaPrevia.addAll(anterior.getCadenaPrevia());
+            cadenaPrevia.push(anterior);
+        }
     }
 
 }

@@ -1,25 +1,34 @@
 package Modelo;
 
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
 import Modelo.Excepciones.MazoInvalidoException;
 
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
 public class Mazo {
-    private final List<ClaseCarta> cartas;
-    private final List<ClaseTipo> tiposPokemon = new ArrayList<>();
+    //El mazo es una pila/cola de robo: siempre se saca la carta de arriba
+    //El arrayDeque permite robar en O(1); una List.remove(0) recorreria todo el mazo
+    private final Deque<ClaseCarta> cartas;
+    //El conjunto los tipos no se repiten y conservan el orden en que aparecen
+    private final Set<ClaseTipo> tiposPokemon = new LinkedHashSet<>();
 
     public Mazo(List<ClaseCarta> cartas) {
-        this.cartas = new ArrayList<>(cartas);
+        this.cartas = new ArrayDeque<>(cartas);
         calcularTipos();
     }
 
     //Se ejecuta solo una vez al crear el mazo cuando aun estan las 20 cartas
     private void calcularTipos() {
         for (ClaseCarta c : cartas) {
-            if (c instanceof ClasePokemon p && p.getTipo() != ClaseTipo.INCOLORO && !tiposPokemon.contains(p.getTipo())) {
+            if (c instanceof ClasePokemon p && p.getTipo() != ClaseTipo.INCOLORO) {
                 tiposPokemon.add(p.getTipo());
             }
         }
@@ -34,6 +43,8 @@ public class Mazo {
             throw new MazoInvalidoException(
                     "El mazo debe tener exactamente 20 cartas (tiene " + cartas.size() + ").");
         }
+
+        //El mapa cuenta copias por nombre en O(1) por carta
         Map<String, Integer> copias = new HashMap<>();
         int pokemonBasicos = 0;
         for (ClaseCarta c : cartas) {
@@ -62,13 +73,16 @@ public class Mazo {
     }
 
     public void barajar() {
-        Collections.shuffle(cartas);
+        //Collections.shuffle trabaja sobre List, asi que se pasa temporalmente
+        List<ClaseCarta> lista = new ArrayList<>(cartas);
+        Collections.shuffle(lista);
+        cartas.clear();
+        cartas.addAll(lista);
     }
 
     //null si el mazo esta vacio
     public ClaseCarta robar() {
-        if (cartas.isEmpty()) return null;
-        return cartas.remove(0);
+        return cartas.pollFirst();
     }
 
     public boolean estaVacio() {
@@ -83,11 +97,18 @@ public class Mazo {
         cartas.addAll(otras);
     }
 
-    //Busca el primer Pokemon basico lo saca del mazo y lo devuelve, null si no hay
+    // Copia de las cartas en su orden actual
+    public List<ClaseCarta> getCartas() {
+        return new ArrayList<>(cartas);
+    }
+
+    //Busca el primer Pokemon basico, lo saca del mazo y lo devuelve. null si no hay
     public ClasePokemon sacarPokemonBasico() {
-        for (int i = 0; i < cartas.size(); i++) {
-            if (cartas.get(i) instanceof ClasePokemon p && p.esBasico()) {
-                cartas.remove(i);
+        Iterator<ClaseCarta> it = cartas.iterator();
+        while (it.hasNext()) {
+            ClaseCarta c = it.next();
+            if (c instanceof ClasePokemon p && p.esBasico()) {
+                it.remove();
                 return p;
             }
         }
@@ -96,6 +117,6 @@ public class Mazo {
 
     //Tipos de Pokemon sin Incoloro con los que se armo el mazo, de ahi sale la energia de la zona
     public List<ClaseTipo> getTiposPokemon() {
-        return Collections.unmodifiableList(tiposPokemon);
+        return List.copyOf(tiposPokemon);
     }
 }
