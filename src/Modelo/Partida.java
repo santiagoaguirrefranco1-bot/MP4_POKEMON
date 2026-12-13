@@ -1,7 +1,11 @@
 package Modelo;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 import Modelo.Excepciones.AccionNoPermitidaException;
 
@@ -9,14 +13,16 @@ public class Partida {
     private static final int PREMIOS_PARA_GANAR = 3;
     private static final int MAX_BANCO = 2;
 
-    // Resultado de intentar una accion: exito o el motivo por el que no se pudo.
+    //El resultado de intentar una accion, si tuvo exito o el motivo por el que no se pudo
     public record Resultado(boolean exito, String mensaje) { }
 
     private final Jugador[] jugadores;
     private final List<OyentePartida> oyentes = new ArrayList<>();
-    private final int[] turnosJugados = new int[2]; // turnos propios de cada jugador
+    //La cola de turnos el jugador actual esta al frente y rota al final
+    private final Deque<Jugador> ordenTurnos = new ArrayDeque<>();
+    //Los turnos propios de cada jugador
+    private final Map<Jugador, Integer> turnosJugados = new HashMap<>();
     private int turno = 0;                          // turno global (1, 2, 3...)
-    private int indiceActual;
     private boolean turnoEnCurso = false;
     private Jugador ganador;
     private String motivo;
@@ -24,7 +30,46 @@ public class Partida {
 
     public Partida(Jugador j1, Jugador j2) {
         this.jugadores = new Jugador[] { j1, j2 };
-        this.indiceActual = new Random().nextInt(2);
+        turnosJugados.put(j1, 0);
+        turnosJugados.put(j2, 0);
+
+        //Se elige al azar quien empieza pero la cola conserva el orden
+        ordenTurnos.add(j1);
+        ordenTurnos.add(j2);
+        if (new Random().nextBoolean()) {
+            ordenTurnos.addLast(ordenTurnos.removeFirst());
+        }
+    }
+
+    //Reconstruccion para carga de partida, No sortea turno ni inicia acciones
+    public static Partida restaurar(Jugador j1, Jugador j2, int turno, int[] turnosJugados,
+        int indiceActual, boolean turnoEnCurso, int indiceGanador, String motivo, int indicePendienteActivo) {
+        Partida p = new Partida(j1, j2, indiceActual);
+        p.turno = Math.max(0, turno);
+        if (turnosJugados != null && turnosJugados.length == 2) {
+            p.turnosJugados.put(j1, Math.max(0, turnosJugados[0]));
+            p.turnosJugados.put(j2, Math.max(0, turnosJugados[1]));
+        }
+        p.turnoEnCurso = turnoEnCurso;
+        if (indiceGanador == 0 || indiceGanador == 1) {
+            p.ganador = p.jugadores[indiceGanador];
+            p.motivo = motivo;
+        }
+        if (indicePendienteActivo == 0 || indicePendienteActivo == 1) {
+            p.pendienteActivo = p.jugadores[indicePendienteActivo];
+        }
+        return p;
+    }
+
+    private Partida(Jugador j1, Jugador j2, int indiceActual) {
+        this.jugadores = new Jugador[] { j1, j2 };
+        turnosJugados.put(j1, 0);
+        turnosJugados.put(j2, 0);
+        ordenTurnos.add(j1);
+        ordenTurnos.add(j2);
+        if (indiceActual == 1) {
+            ordenTurnos.addLast(ordenTurnos.removeFirst());
+        }
     }
 
     // Observer: quien quiera enterarse de lo que pasa se registra aqui.
@@ -40,11 +85,32 @@ public class Partida {
     }
 
     public Jugador getJugadorActual() {
-        return jugadores[indiceActual];
+        return ordenTurnos.peekFirst();
     }
 
     public Jugador getRival() {
-        return jugadores[1 - indiceActual];
+        return ordenTurnos.peekLast();
+    }
+
+    public Jugador[] getJugadores() {
+        return new Jugador[] { jugadores[0], jugadores[1] };
+    }
+
+    public int[] getTurnosJugados() {
+        return new int[] {
+            turnosJugados.getOrDefault(jugadores[0], 0),
+            turnosJugados.getOrDefault(jugadores[1], 0)
+        };
+    }
+
+    public int getIndiceActual() {
+        return indiceDe(getJugadorActual());
+    }
+
+    public int indiceDe(Jugador jugador) {
+        if (jugador == jugadores[0]) return 0;
+        if (jugador == jugadores[1]) return 1;
+        return -1;
     }
 
     public int getTurno() {
@@ -116,14 +182,14 @@ public class Partida {
 
         Jugador actual = getJugadorActual();
         turno++;
-        turnosJugados[indiceActual]++;
+        turnosJugados.merge(actual, 1, Integer::sum);
         turnoEnCurso = true;
 
         actual.iniciarTurno();
 
         // Un Pokemon solo puede evolucionar si ya estaba en juego al empezar el turno,
         // y nadie evoluciona en su primer turno.
-        if (turnosJugados[indiceActual] >= 2) {
+        if (turnosJugados.getOrDefault(actual, 0) >= 2) {
             for (ClasePokemon p : actual.getPokemonEnJuego()) {
                 p.habilitarEvolucion();
             }
@@ -145,7 +211,8 @@ public class Partida {
 
     private void cerrarTurno() {
         turnoEnCurso = false;
-        indiceActual = 1 - indiceActual;
+        //El que acaba de jugar pasa al final
+        ordenTurnos.addLast(ordenTurnos.removeFirst());
     }
 
     // Accion: adjuntar energia
@@ -249,7 +316,7 @@ public class Partida {
     public Resultado validarEvolucionar() {
         Resultado r = validarTurnoActivo();
         if (!r.exito()) return r;
-        if (turnosJugados[indiceActual] == 1) {
+        if (turnosJugados.getOrDefault(getJugadorActual(), 0) == 1) {
             return error("No puedes evolucionar en tu primer turno.");
         }
         boolean hayEvolucionEnMano = false;
@@ -269,7 +336,7 @@ public class Partida {
         Resultado r = validarTurnoActivo();
         if (!r.exito()) return r;
         Jugador j = getJugadorActual();
-        if (turnosJugados[indiceActual] == 1) {
+        if (turnosJugados.getOrDefault(j, 0) == 1) {
             return error("No puedes evolucionar en tu primer turno.");
         }
         if (carta == null || !j.getMano().contains(carta)) {
