@@ -2,6 +2,7 @@ package Modelo;
 
 import java.util.ArrayList;
 import java.util.List;
+import Modelo.Excepciones.CartaDesconocidaException;
 
 public final class FabricaCartas {
     private FabricaCartas() {}
@@ -11,8 +12,8 @@ public final class FabricaCartas {
     private static final ClaseTipo E = ClaseTipo.ELECTRICO;
     private static final ClaseTipo P = ClaseTipo.PSIQUICO;
     private static final ClaseTipo I = ClaseTipo.INCOLORO;
-
-    public static ClaseCarta crear(String nombre) {
+    public static ClaseCarta crear(String nombre) throws CartaDesconocidaException {    
+    
         return switch (nombre) {
             case "Pikachu" -> new ClasePokemon("Pikachu", E, 60, 1,
                     List.of(new ClaseAtaque("Mordisco", 1, E, 20)));
@@ -58,11 +59,12 @@ public final class FabricaCartas {
             case "Poke Ball" -> new Pokeball();
             case "Turbo Velocidad" -> new TurboVelocidad();
             case "Misty" -> new Misty();
-            default -> throw new IllegalArgumentException("Carta desconocida: " + nombre);
+            default -> throw new CartaDesconocidaException("Carta desconocida: " + nombre);
         };
     }
 
-    private static void agregar(List<ClaseCarta> lista, String nombre, int copias) {
+    private static void agregar(List<ClaseCarta> lista, String nombre, int copias)
+        throws CartaDesconocidaException {
         for (int i = 0; i < copias; i++) {
             lista.add(crear(nombre));
         }
@@ -72,7 +74,7 @@ public final class FabricaCartas {
         return new String[] { "Mazo Fuego y Rayo", "Mazo Agua", "Mazo Psiquico" };
     }
 
-    public static Mazo crearMazo(int opcion) {
+    public static Mazo crearMazo(int opcion) throws CartaDesconocidaException {
         List<ClaseCarta> c = new ArrayList<>();
         switch (opcion) {
             case 1 -> { // Fuego y Rayo: 8 basicos, 20 cartas

@@ -2,7 +2,7 @@ package Modelo;
 
 public class Pokeball extends Objeto {
     public Pokeball() {
-        super("Poke ball");
+        super("Poke Ball");
     }
 
     @Override

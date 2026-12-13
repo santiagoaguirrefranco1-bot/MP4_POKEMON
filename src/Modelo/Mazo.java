@@ -5,6 +5,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import Modelo.Excepciones.MazoInvalidoException;
 
 public class Mazo {
     private final List<ClaseCarta> cartas;
@@ -27,24 +28,37 @@ public class Mazo {
         }
     }
 
-    //20 cartas, maximo 2 copias por nombre y minimo 6 Pokemon basicos (las evoluciones no cuentan como basicos)
-    public boolean esValido() {
-        if (cartas.size() != 20) return false;
+    //20 cartas, maximo 2 copias por nombre y minimo 6 Pokemon basicos.
+    public void validar() throws MazoInvalidoException {
+        if (cartas.size() != 20) {
+            throw new MazoInvalidoException(
+                    "El mazo debe tener exactamente 20 cartas (tiene " + cartas.size() + ").");
+        }
         Map<String, Integer> copias = new HashMap<>();
-        int pokemon = 0;
+        int pokemonBasicos = 0;
         for (ClaseCarta c : cartas) {
-            String nombre = c.getNombre();
-            if (copias.containsKey(nombre)) {
-                copias.put(nombre, copias.get(nombre) + 1);
-            } else {
-                copias.put(nombre, 1);
+            copias.merge(c.getNombre(), 1, Integer::sum);
+            if (c instanceof ClasePokemon p && p.esBasico()) pokemonBasicos++;
+        }
+        for (Map.Entry<String, Integer> entrada : copias.entrySet()) {
+            if (entrada.getValue() > 2) {
+                throw new MazoInvalidoException("No puede haber mas de 2 copias de '"
+                        + entrada.getKey() + "' (hay " + entrada.getValue() + ").");
             }
-            if (c instanceof ClasePokemon p && p.esBasico()) pokemon++;
         }
-        for (int n : copias.values()) {
-            if (n > 2) return false;
+        if (pokemonBasicos < 6) {
+            throw new MazoInvalidoException(
+                    "El mazo necesita al menos 6 Pokemon basicos (tiene " + pokemonBasicos + ").");
         }
-        return pokemon >= 6;
+    }
+
+    public boolean esValido() {
+        try {
+            validar();
+            return true;
+        } catch (MazoInvalidoException e) {
+            return false;
+        }
     }
 
     public void barajar() {
