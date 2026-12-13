@@ -3,6 +3,7 @@ package Modelo;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
+import Modelo.Excepciones.AccionNoPermitidaException;
 
 public class Partida {
     private static final int PREMIOS_PARA_GANAR = 3;
@@ -90,7 +91,7 @@ public class Partida {
         return lista;
     }
 
-    public void colocarActivoInicial(Jugador j, ClasePokemon p) {
+    public void colocarActivoInicial(Jugador j, ClasePokemon p)throws AccionNoPermitidaException {
         validarBasicoEnMano(j, p);
         j.colocarActivo(p);
     }
@@ -99,14 +100,14 @@ public class Partida {
         return j.getBanco().size() < MAX_BANCO && !getBasicosEnMano(j).isEmpty();
     }
 
-    public void colocarEnBancoInicial(Jugador j, ClasePokemon p) {
+    public void colocarEnBancoInicial(Jugador j, ClasePokemon p)throws AccionNoPermitidaException {
         validarBasicoEnMano(j, p);
         j.colocarEnBanco(p);
     }
 
-    private void validarBasicoEnMano(Jugador j, ClasePokemon p) {
+    private void validarBasicoEnMano(Jugador j, ClasePokemon p) throws AccionNoPermitidaException {
         if (p == null || !p.esBasico() || !j.getMano().contains(p)) {
-            throw new IllegalArgumentException("Debe ser un Pokemon basico de la mano.");
+            throw new AccionNoPermitidaException("Debe ser un Pokemon basico de la mano.");
         }
     }
 
@@ -136,12 +137,10 @@ public class Partida {
         anunciar("- Turno " + turno + ": " + actual.getNombre() + " -");
     }
 
-    public Resultado pasarTurno() {
-        Resultado r = validarTurnoActivo();
-        if (!r.exito()) return r;
+    public void pasarTurno() throws AccionNoPermitidaException {
+        exigir(validarTurnoActivo());
         anunciar(getJugadorActual().getNombre() + " pasa el turno.");
         cerrarTurno();
-        return ok();
     }
 
     private void cerrarTurno() {
@@ -151,26 +150,24 @@ public class Partida {
 
     // Accion: adjuntar energia
 
-    public Resultado validarAdjuntarEnergia() {
+    public Resultado validarAdjuntarEnergia(){
         Resultado r = validarTurnoActivo();
         if (!r.exito()) return r;
         if (!getJugadorActual().isEnergiaDisponible()) {
             return error("Ya usaste la energia de este turno.");
         }
         return ok();
-    }
+}
 
-    public Resultado adjuntarEnergia(ClasePokemon destino) {
-        Resultado r = validarAdjuntarEnergia();
-        if (!r.exito()) return r;
+    public void adjuntarEnergia(ClasePokemon destino) throws AccionNoPermitidaException {
+        exigir(validarAdjuntarEnergia());
         Jugador j = getJugadorActual();
         if (destino == null || !j.getPokemonEnJuego().contains(destino)) {
-            return error("Elige uno de tus Pokemon en juego.");
+            throw new AccionNoPermitidaException("Elige uno de tus Pokemon en juego.");
         }
         ClaseTipo tipo = j.getZonaEnergia();
         j.adjuntarEnergia(destino);
         anunciar("Energia " + tipo.getSimbolo() + " adjuntada a " + destino.getNombre() + ".");
-        return ok();
     }
 
     // Accion: jugar carta de entrenador
@@ -192,26 +189,23 @@ public class Partida {
     }
 
     //objetivo: el Pokemon que eligio el jugador (null si la carta no necesita uno).
-    public Resultado jugarEntrenador(CartaEntrenador carta, ClasePokemon objetivo) {
-        Resultado r = validarJugarEntrenador(carta);
-        if (!r.exito()) return r;
+        public void jugarEntrenador(CartaEntrenador carta, ClasePokemon objetivo)
+            throws AccionNoPermitidaException {
+        exigir(validarJugarEntrenador(carta));
         Jugador j = getJugadorActual();
         if (carta.requiereObjetivo() && !carta.getObjetivos(j).contains(objetivo)) {
-            return error("Elige un Pokemon valido para " + carta.getNombre() + ".");
+            throw new AccionNoPermitidaException("Elige un Pokemon valido para " + carta.getNombre() + ".");
         }
 
         j.quitarDeMano(carta);
-        if (carta.activar(j, this, objetivo)) {
-            j.descartar(carta);
-            if (carta instanceof Soporte) j.marcarSoporteJugado();
-            return ok();
+        if (!carta.activar(j, this, objetivo)) {          // <-- ojo: lleva "!"
+            j.agregarAMano(carta);
+            throw new AccionNoPermitidaException("No puedes usar " + carta.getNombre() + " ahora.");
         }
-        j.agregarAMano(carta);
-        return error("No puedes usar " + carta.getNombre() + " ahora.");
+        j.descartar(carta);
+        if (carta instanceof Soporte) j.marcarSoporteJugado();
     }
-
     // Accion: colocar Pokemon basico en el banco
-
     public Resultado validarColocarEnBanco() {
         Resultado r = validarTurnoActivo();
         if (!r.exito()) return r;
@@ -225,19 +219,17 @@ public class Partida {
         return ok();
     }
 
-    public Resultado colocarEnBanco(ClasePokemon pokemon) {
-        Resultado r = validarColocarEnBanco();
-        if (!r.exito()) return r;
+    public void colocarEnBanco(ClasePokemon pokemon) throws AccionNoPermitidaException {
+        exigir(validarColocarEnBanco());
         Jugador j = getJugadorActual();
         if (pokemon == null || !j.getMano().contains(pokemon)) {
-            return error("Esa carta no esta en tu mano.");
+            throw new AccionNoPermitidaException("Esa carta no esta en tu mano.");
         }
         if (!pokemon.esBasico()) {
-            return error(pokemon.getNombre() + " es una evolucion: solo entra en juego evolucionando.");
+            throw new AccionNoPermitidaException(pokemon.getNombre() + " es una evolucion: solo entra en juego evolucionando.");
         }
         j.colocarEnBanco(pokemon);
         anunciar(pokemon.getNombre() + " pasa al banco de " + j.getNombre() + ".");
-        return ok();
     }
 
     // Accion: evolucionar Pokemon
@@ -295,17 +287,14 @@ public class Partida {
         return ok();
     }
 
-    public Resultado evolucionar(ClaseEvolucion carta, ClasePokemon objetivo) {
-        Resultado r = validarEvolucion(carta, objetivo);
-        if (!r.exito()) return r;
+    public void evolucionar(ClaseEvolucion carta, ClasePokemon objetivo) throws AccionNoPermitidaException {
+        exigir(validarEvolucion(carta, objetivo));
         Jugador j = getJugadorActual();
-
         carta.heredarEstado(objetivo);          // conserva energias y dano, PS segun la evolucion
         j.quitarDeMano(carta);
         j.reemplazarPokemon(objetivo, carta);   // ocupa el lugar (activo o banco) del Pokemon base
         anunciar(objetivo.getNombre() + " evoluciona a " + carta.getNombre()
                 + " (" + carta.getPsActual() + "/" + carta.getPsMax() + " PS).");
-        return ok();
     }
 
     // Accion: retirar Pokemon activo
@@ -324,19 +313,17 @@ public class Partida {
         return ok();
     }
 
-    public Resultado retirar(int indiceBanco) {
-        Resultado r = validarRetirar();
-        if (!r.exito()) return r;
+    public void retirar(int indiceBanco) throws AccionNoPermitidaException {
+        exigir(validarRetirar());
         Jugador j = getJugadorActual();
         if (indiceBanco < 0 || indiceBanco >= j.getBanco().size()) {
-            return error("Elige un Pokemon de tu banco.");
+            throw new AccionNoPermitidaException("Elige un Pokemon de tu banco.");
         }
         String saliente = j.getActivo().getNombre();
         int costo = j.getCostoRetiradaEfectivo();
         j.retirarActivo(indiceBanco);
         anunciar(saliente + " se retira (costo " + costo + ") y " + j.getActivo().getNombre()
                 + " pasa a ser el activo.");
-        return ok();
     }
 
     // Accion: atacar
@@ -373,10 +360,8 @@ public class Partida {
     }
 
     //Ataca con el Pokemon activo. Despues de atacar el turno termina.
-    public Resultado atacar(int indiceAtaque) {
-        Resultado r = validarAtaque(indiceAtaque);
-        if (!r.exito()) return r;
-
+    public void atacar(int indiceAtaque) throws AccionNoPermitidaException {
+        exigir(validarAtaque(indiceAtaque));
         Jugador j = getJugadorActual();
         Jugador rival = getRival();
         ClasePokemon atacante = j.getActivo();
@@ -399,7 +384,6 @@ public class Partida {
         if (ganador == null && pendienteActivo == null) {
             cerrarTurno();
         }
-        return ok();
     }
 
     private void resolverDerrota(Jugador atacante, Jugador defensor) {
@@ -424,19 +408,18 @@ public class Partida {
         return pendienteActivo;
     }
 
-    public Resultado elegirNuevoActivo(int indiceBanco) {
+    public void elegirNuevoActivo(int indiceBanco) throws AccionNoPermitidaException {
         if (pendienteActivo == null) {
-            return error("Nadie tiene que elegir un nuevo Pokemon activo.");
+            throw new AccionNoPermitidaException("Nadie tiene que elegir un nuevo Pokemon activo.");
         }
         if (indiceBanco < 0 || indiceBanco >= pendienteActivo.getBanco().size()) {
-            return error("Elige un Pokemon de tu banco.");
+            throw new AccionNoPermitidaException("Elige un Pokemon de tu banco.");
         }
         Jugador defensor = pendienteActivo;
         defensor.promoverDesdeBanco(indiceBanco);
         pendienteActivo = null;
         anunciar(defensor.getNombre() + " pone a " + defensor.getActivo().getNombre() + " como activo.");
         cerrarTurno();
-        return ok();
     }
 
     // Utilidades internas
@@ -451,6 +434,12 @@ public class Partida {
         if (!turnoEnCurso) return error("El turno todavia no ha comenzado.");
         if (pendienteActivo != null) return error("Falta elegir el nuevo Pokemon activo.");
         return ok();
+    }
+
+    private static void exigir(Resultado r) throws AccionNoPermitidaException {
+        if (!r.exito()) {
+            throw new AccionNoPermitidaException(r.mensaje());
+        }
     }
 
     private static Resultado ok() {

@@ -1,5 +1,7 @@
 package Modelo;
 
+import Modelo.Excepciones.MazoInvalidoException;
+
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -35,21 +37,39 @@ public class Mazo {
         }
     }
 
-    //20 cartas, maximo 2 copias por nombre y minimo 6 Pokemon basicos (las evoluciones no cuentan como basicos)
-    public boolean esValido() {
-        if (cartas.size() != 20) return false;
+    //20 cartas, maximo 2 copias por nombre y minimo 6 Pokemon basicos.
+    public void validar() throws MazoInvalidoException {
+        if (cartas.size() != 20) {
+            throw new MazoInvalidoException(
+                    "El mazo debe tener exactamente 20 cartas (tiene " + cartas.size() + ").");
+        }
 
         //El mapa cuenta copias por nombre en O(1) por carta
         Map<String, Integer> copias = new HashMap<>();
-        int pokemon = 0;
+        int pokemonBasicos = 0;
         for (ClaseCarta c : cartas) {
             copias.merge(c.getNombre(), 1, Integer::sum);
-            if (c instanceof ClasePokemon p && p.esBasico()) pokemon++;
+            if (c instanceof ClasePokemon p && p.esBasico()) pokemonBasicos++;
         }
-        for (int n : copias.values()) {
-            if (n > 2) return false;
+        for (Map.Entry<String, Integer> entrada : copias.entrySet()) {
+            if (entrada.getValue() > 2) {
+                throw new MazoInvalidoException("No puede haber mas de 2 copias de '"
+                        + entrada.getKey() + "' (hay " + entrada.getValue() + ").");
+            }
         }
-        return pokemon >= 6;
+        if (pokemonBasicos < 6) {
+            throw new MazoInvalidoException(
+                    "El mazo necesita al menos 6 Pokemon basicos (tiene " + pokemonBasicos + ").");
+        }
+    }
+
+    public boolean esValido() {
+        try {
+            validar();
+            return true;
+        } catch (MazoInvalidoException e) {
+            return false;
+        }
     }
 
     public void barajar() {
@@ -77,7 +97,7 @@ public class Mazo {
         cartas.addAll(otras);
     }
 
-    // Copia de las cartas en su orden actual 
+    // Copia de las cartas en su orden actual
     public List<ClaseCarta> getCartas() {
         return new ArrayList<>(cartas);
     }
