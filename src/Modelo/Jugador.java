@@ -1,7 +1,9 @@
 package Modelo;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Deque;
 import java.util.List;
 import java.util.Random;
 
@@ -12,7 +14,8 @@ public class Jugador {
     private final String nombre;
     private final Mazo mazo;
     private final List<ClaseCarta> mano = new ArrayList<>();
-    private final List<ClaseCarta> descarte = new ArrayList<>();
+    //Este es el descarte es una pila: la ultima carta descartada queda arriba
+    private final Deque<ClaseCarta> descarte = new ArrayDeque<>();
     private final List<ClasePokemon> banco = new ArrayList<>();
     private ClasePokemon activo;
     private int puntosPremio;
@@ -25,6 +28,26 @@ public class Jugador {
     public Jugador(String nombre, Mazo mazo) {
         this.nombre = nombre;
         this.mazo = mazo;
+    }
+
+    //Es la reconstruccion para carga de partida
+    public static Jugador restaurar(String nombre, Mazo mazo, List<ClaseCarta> mano,
+        List<ClaseCarta> descarte, List<ClasePokemon> banco, ClasePokemon activo, int puntosPremio, ClaseTipo zonaEnergia,
+        boolean energiaDisponible, boolean soporteJugado, int reduccionRetirada) {
+        Jugador j = new Jugador(nombre, mazo);
+        j.mano.clear();
+        if (mano != null) j.mano.addAll(mano);
+        j.descarte.clear();
+        if (descarte != null) j.descarte.addAll(descarte);
+        j.banco.clear();
+        if (banco != null) j.banco.addAll(banco);
+        j.activo = activo;
+        j.puntosPremio = Math.max(0, puntosPremio);
+        j.zonaEnergia = zonaEnergia;
+        j.energiaDisponible = energiaDisponible;
+        j.soporteJugado = soporteJugado;
+        j.reduccionRetirada = Math.max(0, reduccionRetirada);
+        return j;
     }
 
     //Da 5 cartas y si no hay Pokemon basico hace mulligan, por ultimo devuelve cuantos mulligans hizo
@@ -110,9 +133,11 @@ public class Jugador {
     //Salen del campo todas las cartas del Pokemon: la actual y las que quedaron debajo (evoluciones)
     public void eliminarActivo() {
         ClasePokemon carta = activo;
-        while (carta != null) {
-            descarte.add(carta);
-            carta = carta.getAnterior();
+        if (carta == null) return;
+        descarte.push(carta);
+        //Aca se vacia la pila de evoluciones de la carta derrotada
+        for (ClasePokemon previa : carta.getCadenaPrevia()) {
+            descarte.push(previa);
         }
         activo = null;
     }
@@ -151,13 +176,15 @@ public class Jugador {
     }
 
     public void descartarMano() {
-        descarte.addAll(mano);
+        for (ClaseCarta c : mano) {
+            descarte.push(c);
+        }
         mano.clear();
     }
 
     public void agregarAMano(ClaseCarta c) { mano.add(c); }
     public boolean quitarDeMano(ClaseCarta c) { return mano.remove(c); }
-    public void descartar(ClaseCarta c) { descarte.add(c); }
+    public void descartar(ClaseCarta c) { descarte.push(c); }
 
     //Esto sirve para saber si en ese turno se uso un soporte o turbo velocidad
 
@@ -171,8 +198,10 @@ public class Jugador {
     public int getPuntosPremio() { return puntosPremio; }
     public ClaseTipo getZonaEnergia() { return zonaEnergia; }
     public boolean isEnergiaDisponible() { return energiaDisponible; }
+    public int getReduccionRetirada() { return reduccionRetirada; }
     public List<ClaseCarta> getMano() { return Collections.unmodifiableList(mano); }
     public List<ClasePokemon> getBanco() { return Collections.unmodifiableList(banco); }
+    public List<ClaseCarta> getDescarte() { return List.copyOf(descarte); }
 
     public List<ClasePokemon> getPokemonEnJuego() {
         List<ClasePokemon> lista = new ArrayList<>();
