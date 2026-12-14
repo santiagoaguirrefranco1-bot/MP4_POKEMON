@@ -15,7 +15,8 @@ public interface VistaJuego {
         RETIRAR("Retirar activo"),
         EVOLUCIONAR("Evolucionar"),
         ATACAR("Atacar"),
-        PASAR("Pasar turno");
+        PASAR("Pasar turno"),
+        GUARDAR("Guardar partida");
 
         private final String texto;
 
@@ -58,6 +59,9 @@ public interface VistaJuego {
     //registro de eventos
     void limpiarLog();
     void agregarLog(String mensaje);
+
+    //entrada de texto para persistencia (rutas de archivo)
+    String pedirTexto(String mensaje);
 
     //tablero
     void pintarTablero(Jugador actual, Jugador rival, int turno, int premiosParaGanar);

@@ -10,14 +10,18 @@ import Modelo.Jugador;
 import Modelo.Mazo;
 import Modelo.OyentePartida;
 import Modelo.Partida;
+import Modelo.Excepciones.AccionNoPermitidaException;
+import Modelo.Excepciones.ArchivoCorruptoException;
+import Modelo.Excepciones.ArchivoNoEncontradoException;
+import Modelo.Excepciones.CartaDesconocidaException;
+import Modelo.Excepciones.MazoInvalidoException;
+import Modelo.Excepciones.PersistenciaException;
+import Modelo.Persistencia.GestorPersistencia;
 import Vista.VistaJuego;
 import Vista.VistaJuego.Accion;
 
 import java.util.ArrayList;
 import java.util.List;
-import Modelo.Excepciones.AccionNoPermitidaException;
-import Modelo.Excepciones.CartaDesconocidaException;
-import Modelo.Excepciones.MazoInvalidoException;
 
 // CONTROLADOR del MVC.
 // Es el intermediario entre la Vista y el Modelo.
@@ -27,8 +31,11 @@ public class ControladorJuego implements OyentePartida {
     private interface AccionModelo {
         void ejecutar() throws AccionNoPermitidaException;
     }
+
     private final VistaJuego vista;
+    private final GestorPersistencia persistencia = new GestorPersistencia();
     private Partida partida;
+    private boolean modoConsola;
 
     public ControladorJuego(VistaJuego vista) {
         this.vista = vista;
@@ -36,6 +43,10 @@ public class ControladorJuego implements OyentePartida {
         vista.setOyenteIniciar(this::alIniciar);
         vista.setOyenteContinuar(this::alContinuar);
         vista.setOyenteAccion(this::alAccion);
+    }
+
+    public void configurarModoConsola(boolean modoConsola) {
+        this.modoConsola = modoConsola;
     }
 
     public void iniciar() {
@@ -52,6 +63,21 @@ public class ControladorJuego implements OyentePartida {
     // Inicio de la partida
 
     private void alIniciar() {
+        List<String> opciones = new ArrayList<>();
+        opciones.add("Nueva partida");
+        opciones.add("Cargar partida guardada (.txt)");
+        int eleccion = vista.pedirOpcion("Que deseas hacer?", opciones, true);
+        if (eleccion < 0) {
+            return;
+        }
+        if (eleccion == 1) {
+            cargarPartidaGuardada();
+            return;
+        }
+        iniciarNuevaPartida();
+    }
+
+    private void iniciarNuevaPartida() {
         String nombre1 = vista.getNombre1();
         String nombre2 = vista.getNombre2();
 
@@ -60,20 +86,107 @@ public class ControladorJuego implements OyentePartida {
             return;
         }
 
-        // El combo de la vista empieza en 0 y crearMazo empieza en 1.
+        Mazo mazo1 = obtenerMazo(nombre1, vista.getMazo1() + 1);
+        if (mazo1 == null) return;
+
+        Mazo mazo2 = obtenerMazo(nombre2, vista.getMazo2() + 1);
+        if (mazo2 == null) return;
+
         try {
-            Mazo mazo1 = FabricaCartas.crearMazo(vista.getMazo1() + 1);
-            Mazo mazo2 = FabricaCartas.crearMazo(vista.getMazo2() + 1);
-            mazo1.validar();
-            mazo2.validar();
             iniciarPartida(new Jugador(nombre1, mazo1), new Jugador(nombre2, mazo2));
-        } catch (MazoInvalidoException e) {
-            vista.mostrarError("Mazo invalido: " + e.getMessage());
-        } catch (CartaDesconocidaException e) {
-            vista.mostrarError("El mazo tiene una carta desconocida: " + e.getMessage());
         } catch (AccionNoPermitidaException e) {
             vista.mostrarError("No se pudo preparar la partida: " + e.getMessage());
         }
+    }
+
+    /**
+     * Obtiene un mazo para el jugador. Permite usar un mazo predefinido,
+     * cargarlo desde archivo o guardar un mazo predefinido en archivo.
+     * Retorna null si el usuario cancela o hay un error que impide continuar.
+     */
+    private Mazo obtenerMazo(String nombreJugador, int opcionPredefinida) {
+        while (true) {
+            List<String> opciones = new ArrayList<>();
+            opciones.add("Usar mazo seleccionado: " + nombreMazoPredefinido(opcionPredefinida));
+            opciones.add("Cargar mazo desde archivo (.txt)");
+            opciones.add("Guardar mazo predefinido en archivo (.txt)");
+
+            int eleccion = vista.pedirOpcion(nombreJugador + ": como deseas obtener tu mazo?", opciones, true);
+            if (eleccion < 0) {
+                vista.mostrarError("Inicio cancelado: no se selecciono mazo para " + nombreJugador + ".");
+                return null;
+            }
+
+            try {
+                switch (eleccion) {
+                    case 0 -> {
+                        Mazo mazo = FabricaCartas.crearMazo(opcionPredefinida);
+                        mazo.validar();
+                        return mazo;
+                    }
+                    case 1 -> {
+                        String ruta = pedirRuta("Ruta del archivo de mazo para " + nombreJugador);
+                        if (ruta == null) {
+                            continue;
+                        }
+                        Mazo mazo = persistencia.cargarMazo(ruta);
+                        vista.mostrarInfo("Mazo cargado",
+                                "Mazo cargado para " + nombreJugador + " desde:\n" + ruta);
+                        return mazo;
+                    }
+                    case 2 -> guardarMazoPredefinido();
+                    default -> vista.mostrarError("Opcion invalida.");
+                }
+            } catch (MazoInvalidoException e) {
+                vista.mostrarError("Mazo invalido: " + e.getMessage());
+            } catch (ArchivoNoEncontradoException e) {
+                vista.mostrarError("Archivo no encontrado: " + e.getMessage());
+            } catch (ArchivoCorruptoException e) {
+                vista.mostrarError("Archivo invalido/corrupto: " + e.getMessage());
+            } catch (PersistenciaException e) {
+                vista.mostrarError("Error de archivo: " + e.getMessage());
+            } catch (CartaDesconocidaException e) {
+                vista.mostrarError("El mazo tiene una carta desconocida: " + e.getMessage());
+            }
+        }
+    }
+
+    private void guardarMazoPredefinido() throws MazoInvalidoException, PersistenciaException, CartaDesconocidaException {
+        String[] nombres = FabricaCartas.nombresMazos();
+        List<String> opciones = new ArrayList<>();
+        for (String n : nombres) {
+            opciones.add(n);
+        }
+        int elegido = vista.pedirOpcion("Que mazo predefinido deseas guardar?", opciones, true);
+        if (elegido < 0) {
+            return;
+        }
+        Mazo mazo = FabricaCartas.crearMazo(elegido + 1);
+        String ruta = vista.pedirTexto("Ruta donde guardar el mazo (ej: ejemplos/mi_mazo.txt)");
+        if (ruta == null || ruta.isBlank()) {
+            vista.mostrarError("No se indico una ruta para guardar el mazo.");
+            return;
+        }
+        persistencia.guardarMazo(mazo, nombres[elegido], ruta.trim());
+        vista.mostrarInfo("Mazo guardado", "Mazo guardado correctamente en:\n" + ruta.trim());
+    }
+
+    private String pedirRuta(String mensaje) {
+        String ruta = vista.pedirTexto(mensaje);
+        if (ruta == null || ruta.isBlank()) {
+            vista.mostrarError("No se indico una ruta de archivo.");
+            return null;
+        }
+        return ruta.trim();
+    }
+
+    private String nombreMazoPredefinido(int opcion) {
+        String[] nombres = FabricaCartas.nombresMazos();
+        int indice = opcion - 1;
+        if (indice < 0 || indice >= nombres.length) {
+            return "Mazo predefinido";
+        }
+        return nombres[indice];
     }
 
     private void iniciarPartida(Jugador j1, Jugador j2) throws AccionNoPermitidaException {
@@ -88,6 +201,193 @@ public class ControladorJuego implements OyentePartida {
         siguienteTurno();
     }
 
+    private void cargarPartidaGuardada() {
+        while (true) {
+            List<String> opciones = new ArrayList<>();
+            for (int slot = 1; slot <= GestorPersistencia.MAX_SLOTS_PARTIDA; slot++) {
+                opciones.add(etiquetaSlot(slot));
+            }
+            opciones.add("Cargar desde otra ruta (.txt)");
+            opciones.add("Eliminar una partida guardada");
+
+            int eleccion = vista.pedirOpcion("Cargar partida guardada", opciones, true);
+            if (eleccion < 0) {
+                return;
+            }
+            try {
+                if (eleccion < GestorPersistencia.MAX_SLOTS_PARTIDA) {
+                    int slot = eleccion + 1;
+                    if (!persistencia.existePartidaSlot(slot)) {
+                        vista.mostrarError("El slot " + slot + " esta vacio.\nRuta esperada: " + persistencia.rutaSlotPartida(slot));
+                        continue;
+                    }
+                    Partida cargada = persistencia.cargarPartidaSlot(slot);
+                    aplicarPartidaCargada(cargada, persistencia.rutaSlotPartida(slot).toString());
+                    return;
+                }
+
+                if (eleccion == GestorPersistencia.MAX_SLOTS_PARTIDA) {
+                    String ruta = pedirRuta("Ruta del archivo de partida guardada (ej: ejemplos/partida_slot_1.txt)");
+                    if (ruta == null) {
+                        continue;
+                    }
+                    Partida cargada = persistencia.cargarPartida(ruta);
+                    aplicarPartidaCargada(cargada, ruta);
+                    return;
+                }
+
+                eliminarPartidaGuardada();
+            } catch (MazoInvalidoException e) {
+                vista.mostrarError("Mazo invalido en la partida: " + e.getMessage());
+            } catch (ArchivoNoEncontradoException e) {
+                vista.mostrarError("Archivo no encontrado: " + e.getMessage());
+            } catch (ArchivoCorruptoException e) {
+                vista.mostrarError("Archivo de partida invalido/corrupto: " + e.getMessage());
+            } catch (PersistenciaException e) {
+                vista.mostrarError("No se pudo cargar la partida: " + e.getMessage());
+            } catch (RuntimeException e) {
+                vista.mostrarError("No se pudo cargar la partida: el archivo esta corrupto o incompleto.");
+            }
+        }
+    }
+
+    private void aplicarPartidaCargada(Partida cargada, String origen) {
+        partida = cargada;
+        partida.agregarOyente(this);
+        vista.limpiarLog();
+        vista.agregarLog("Partida cargada desde: " + origen);
+        vista.agregarLog("Duelo: " + partida.getJugadores()[0].getNombre() + " vs " + partida.getJugadores()[1].getNombre());
+        vista.mostrarInfo("Partida cargada", "La partida se cargo correctamente.\nTurno actual: " + partida.getJugadorActual().getNombre());
+        reanudarPartidaCargada();
+    }
+
+    private void reanudarPartidaCargada() {
+        if (partida.hayGanador()) {
+            anunciarFin();
+            return;
+        }
+        if (partida.getJugadorPendienteActivo() != null) {
+            refrescar();
+            vista.mostrarTablero();
+            resolverNuevoActivoPendiente();
+            if (partida.hayGanador()) {
+                refrescar();
+                anunciarFin();
+            } else {
+                siguienteTurno();
+            }
+            return;
+        }
+        if (partida.isTurnoEnCurso()) {
+            refrescar();
+            vista.mostrarTablero();
+            if (partida.getGanador() != null) {
+                anunciarFin();
+            }
+        } else {
+            siguienteTurno();
+        }
+    }
+
+    private void guardarPartidaActual() {
+        if (partida == null) {
+            vista.mostrarError("No hay una partida en curso para guardar.");
+            return;
+        }
+        if (partida.hayGanador()) {
+            vista.mostrarError("La partida ya termino; no se puede guardar.");
+            return;
+        }
+        try {
+            while (true) {
+                List<String> opciones = new ArrayList<>();
+                for (int slot = 1; slot <= GestorPersistencia.MAX_SLOTS_PARTIDA; slot++) {
+                    opciones.add(etiquetaSlot(slot));
+                }
+                opciones.add("Guardar en otra ruta (.txt)");
+                opciones.add("Eliminar una partida guardada");
+
+                int eleccion = vista.pedirOpcion("Guardar partida", opciones, true);
+                if (eleccion < 0) {
+                    return;
+                }
+
+                if (eleccion == GestorPersistencia.MAX_SLOTS_PARTIDA) {
+                    String ruta = pedirRuta("Ruta donde guardar la partida (ej: ejemplos/partida_slot_1.txt)");
+                    if (ruta == null) {
+                        return;
+                    }
+                    persistencia.guardarPartida(partida, ruta);
+                    vista.mostrarInfo("Partida guardada", "La partida se guardo correctamente en:\n" + ruta);
+                    vista.agregarLog("Partida guardada en: " + ruta);
+                    return;
+                }
+
+                if (eleccion == GestorPersistencia.MAX_SLOTS_PARTIDA + 1) {
+                    eliminarPartidaGuardada();
+                    continue;
+                }
+
+                int slot = eleccion + 1;
+                if (persistencia.existePartidaSlot(slot)) {
+                    int confirmar = vista.pedirOpcion(
+                            "El slot " + slot + " ya tiene una partida guardada. Quieres sobrescribirla?",
+                            List.of("Sobrescribir slot " + slot, "Cancelar"), true);
+                    if (confirmar != 0) {
+                        continue;
+                    }
+                }
+                persistencia.guardarPartidaSlot(partida, slot);
+                String ruta = persistencia.rutaSlotPartida(slot).toString();
+                vista.mostrarInfo("Partida guardada", "La partida se guardo correctamente en el slot " + slot + ".\n" + ruta);
+                vista.agregarLog("Partida guardada en slot " + slot + ": " + ruta);
+                return;
+            }
+        } catch (ArchivoCorruptoException e) {
+            vista.mostrarError("No se puede guardar: " + e.getMessage());
+        } catch (PersistenciaException e) {
+            vista.mostrarError("No se pudo guardar la partida: " + e.getMessage());
+        }
+    }
+
+    private void eliminarPartidaGuardada() throws PersistenciaException {
+        List<String> opciones = new ArrayList<>();
+        List<Integer> slotsConPartida = new ArrayList<>();
+        for (int slot = 1; slot <= GestorPersistencia.MAX_SLOTS_PARTIDA; slot++) {
+            if (persistencia.existePartidaSlot(slot)) {
+                opciones.add("Eliminar slot " + slot);
+                slotsConPartida.add(slot);
+            }
+        }
+        if (opciones.isEmpty()) {
+            vista.mostrarError("No hay partidas guardadas para eliminar.");
+            return;
+        }
+        int elegido = vista.pedirOpcion("Que partida guardada deseas eliminar?", opciones, true);
+        if (elegido < 0) {
+            return;
+        }
+        int slot = slotsConPartida.get(elegido);
+        int confirmar = vista.pedirOpcion("Eliminar la partida del slot " + slot + "?", List.of("Eliminar slot " + slot, "Cancelar"), true);
+        if (confirmar != 0) {
+            return;
+        }
+        persistencia.eliminarPartidaSlot(slot);
+        vista.mostrarInfo("Partida eliminada", "Se elimino la partida guardada del slot " + slot + ".");
+        vista.agregarLog("Se elimino la partida guardada del slot " + slot + ".");
+    }
+
+    private String etiquetaSlot(int slot) {
+        try {
+            if (persistencia.existePartidaSlot(slot)) {
+                return "Slot " + slot + " - ocupada (" + persistencia.rutaSlotPartida(slot).getFileName() + ")";
+            }
+            return "Slot " + slot + " - vacio";
+        } catch (PersistenciaException e) {
+            return "Slot " + slot;
+        }
+    }
+
     // Cada jugador prepara su campo por separado para no ver la mano del otro.
     private void prepararJugador(Jugador j, Jugador rival) throws AccionNoPermitidaException {
         vista.mostrarInfo("Preparacion", j.getNombre() + ", prepara tu campo. Que "
@@ -96,9 +396,10 @@ public class ControladorJuego implements OyentePartida {
 
         List<ClasePokemon> basicos = partida.getBasicosEnMano(j);
         if (basicos.isEmpty()) {
-            throw new AccionNoPermitidaException(j.getNombre() + " no tiene Pokemon basicos en la mano.");}
+            throw new AccionNoPermitidaException(j.getNombre() + " no tiene Pokemon basicos en la mano.");
+        }
         int i = vista.pedirOpcion(j.getNombre() + ": elige tu Pokemon activo", nombres(basicos), false);
-         if (i < 0) {
+        if (i < 0) {
             throw new AccionNoPermitidaException("Debes elegir un Pokemon activo.");
         }
         partida.colocarActivoInicial(j, basicos.get(i));
@@ -118,31 +419,27 @@ public class ControladorJuego implements OyentePartida {
     }
 
     private void alContinuar() {
-        partida.comenzarTurno();
-        if (partida.hayGanador()) {
-            anunciarFin();
-            return;
+        if (partida != null && !partida.isTurnoEnCurso()) {
+            partida.iniciarTurno();
         }
         refrescar();
         vista.mostrarTablero();
-    }
-
-    private void anunciarFin() {
-        vista.anunciarGanador(partida.getGanador(), partida.getMotivo());
-        if (vista.preguntarOtraPartida()) {
-            vista.mostrarInicio();
-        } else {
-            vista.cerrar();
+        if (partida.getGanador() != null) {
+            anunciarFin();
         }
     }
 
-    // Acciones del tablero: la vista solo avisa cual se pidio.
+    // Acciones del tablero
 
     private void alAccion(Accion accion) {
-        if (partida == null) {
-            vista.mostrarError("No hay una partida en curso.");
+        if (accion == Accion.GUARDAR) {
+            guardarPartidaActual();
+            if (partida != null && partida.isTurnoEnCurso() && partida.getGanador() == null) {
+                refrescar();
+            }
             return;
         }
+
         switch (accion) {
             case ENERGIA -> alAdjuntarEnergia();
             case ENTRENADOR -> alJugarEntrenador();
@@ -151,6 +448,7 @@ public class ControladorJuego implements OyentePartida {
             case EVOLUCIONAR -> alEvolucionar();
             case ATACAR -> alAtacar();
             case PASAR -> ejecutar(partida::pasarTurno);
+            default -> { }
         }
     }
 
@@ -219,111 +517,147 @@ public class ControladorJuego implements OyentePartida {
         }
         List<ClasePokemon> objetivos = partida.getObjetivosEvolucion(evolucion);
         if (objetivos.isEmpty()) {
-            vista.mostrarError(evolucion.getNombre() + " necesita a " + evolucion.getEvolucionaDe()
-                    + " en juego, que no haya entrado este turno ni haya evolucionado ya.");
+            vista.mostrarError("No hay ningun Pokemon en juego que pueda evolucionar con " + evolucion.getNombre());
             return;
         }
-        ClasePokemon objetivo = objetivos.get(0);
-        if (objetivos.size() > 1) { // si hay mas de uno posible, el jugador elige
-            int i = vista.pedirOpcion("Cual Pokemon evolucionas?", etiquetas(objetivos), true);
-            if (i < 0) return;
-            objetivo = objetivos.get(i);
-        }
-        ClasePokemon objetivoFinal = objetivo;
-        ejecutar(() -> partida.evolucionar(evolucion, objetivoFinal));
+        int i = vista.pedirOpcion("A que Pokemon evolucionas con " + evolucion.getNombre() + "?",
+                etiquetas(objetivos), true);
+        if (i < 0) return;
+        ClasePokemon objetivo = objetivos.get(i);
+        ejecutar(() -> partida.evolucionar(evolucion, objetivo));
     }
 
     private void alRetirar() {
-        Partida.Resultado puede = partida.validarRetirar();
-        if (!puede.exito()) {
-            vista.mostrarError(puede.mensaje());
-            return;
-        }
         List<ClasePokemon> banco = partida.getJugadorActual().getBanco();
-        int i = vista.pedirOpcion("Que Pokemon pasa a activo?", etiquetas(banco), true);
+        int i = vista.pedirOpcion("Que Pokemon del banco pasa a ser activo?", etiquetas(banco), true);
         if (i < 0) return;
-        ejecutar(() -> partida.retirar(i));
+        ejecutar(() -> partida.retirarActivo(i));
     }
 
     private void alAtacar() {
-        Partida.Resultado puede = partida.validarAtacar();
-        if (!puede.exito()) {
-            vista.mostrarError(puede.mensaje());
+        List<ClaseAtaque> ataques = partida.getAtaquesDisponibles();
+        if (ataques.isEmpty()) {
+            vista.mostrarError("No hay ataques disponibles");
             return;
         }
-        ClasePokemon atacante = partida.getJugadorActual().getActivo();
         List<String> opciones = new ArrayList<>();
-        for (int k = 0; k < atacante.getAtaques().size(); k++) {
-            ClaseAtaque ataque = atacante.getAtaques().get(k);
-            // Se avisa en la lista cuales ataques todavia no se pueden usar.
-            opciones.add(ataque + (partida.validarAtaque(k).exito() ? "" : "  [sin energia]"));
+        for (ClaseAtaque a : ataques) {
+            opciones.add(a.getNombre() + " (" + a.getDanioBase() + " dano, costo " + a.getCosto() + ")");
         }
         int i = vista.pedirOpcion("Elige un ataque", opciones, true);
         if (i < 0) return;
         ejecutar(() -> partida.atacar(i));
     }
 
-    // Muestra el error si fallo. Si no, decide que pantalla toca despues de la accion.
+    // Ejecuta una accion del modelo y actualiza la pantalla segun el resultado.
+
     private void ejecutar(AccionModelo accion) {
         try {
             accion.ejecutar();
-            despuesDeAccion();
         } catch (AccionNoPermitidaException e) {
             vista.mostrarError(e.getMessage());
+            return;
         }
+        despuesDeAccion();
     }
+
     private void despuesDeAccion() {
-        resolverNuevoActivoPendiente();
-        if (partida.hayGanador()) {
-            refrescar();                 // el tablero queda detras del mensaje final
+        if (partida.getJugadorPendienteActivo() != null) {
+            resolverNuevoActivoPendiente();
+        }
+        if (partida.getGanador() != null) {
+            refrescar();
             anunciarFin();
-        } else if (!partida.isTurnoEnCurso()) { // atacar y pasar terminan el turno
-            siguienteTurno();            // no se repinta: la mano del otro jugador no debe aparecer aun
+        } else if (!partida.isTurnoEnCurso()) {
+            siguienteTurno();
         } else {
-            refrescar();                 // el turno sigue: se actualiza el tablero
+            refrescar();
         }
     }
 
-    // Si un Pokemon activo fue derrotado, el modelo espera a que su dueno elija el reemplazo.
+    // Despues de un KO el jugador debe elegir el nuevo activo.
     private void resolverNuevoActivoPendiente() {
-        Jugador pendiente = partida.getJugadorPendienteActivo();
-        if (pendiente == null) return;
-        int i = vista.pedirOpcion(pendiente.getNombre() + ": elige tu nuevo Pokemon activo",
-                etiquetas(pendiente.getBanco()), false);
+        Jugador j = partida.getJugadorPendienteActivo();
+        if (j == null) return;
+        List<ClasePokemon> banco = j.getBanco();
+        if (banco.isEmpty()) {
+            return; // la partida ya marco al ganador
+        }
+        int i = vista.pedirOpcion(j.getNombre() + ", tu Pokemon activo cayo. Elige el nuevo activo",
+                etiquetas(banco), false);
         try {
-            partida.elegirNuevoActivo(i);
+            partida.elegirNuevoActivo(i < 0 ? 0 : i);
         } catch (AccionNoPermitidaException e) {
             vista.mostrarError(e.getMessage());
         }
     }
 
-    // Actualizar la vista con el estado del modelo
-
+    // Refresca tablero y habilita o deshabilita botones segun el estado real.
     private void refrescar() {
         vista.pintarTablero(partida.getJugadorActual(), partida.getRival(),
                 partida.getTurno(), partida.getPremiosParaGanar());
-        actualizarBotones();
-    }
-
-    // Habilita cada boton segun lo que diga Partida; si no se puede, el motivo sale como tooltip.
-    private void actualizarBotones() {
-        configurar(Accion.ENERGIA, partida.validarAdjuntarEnergia());
+        configurar(Accion.ENERGIA, partida.puedeAdjuntarEnergia());
         configurar(Accion.BANCO, partida.validarColocarEnBanco());
-        configurar(Accion.RETIRAR, partida.validarRetirar());
-        configurar(Accion.EVOLUCIONAR, partida.validarEvolucionar());
+        configurar(Accion.RETIRAR, partida.validarRetirarActivo());
         configurar(Accion.ATACAR, partida.validarAtacar());
-        vista.configurarAccion(Accion.ENTRENADOR, true, null);
-        vista.configurarAccion(Accion.PASAR, true, null);
+        configurar(Accion.PASAR, partida.validarPasarTurno());
+        configurar(Accion.ENTRENADOR, tieneEntrenadorJugable());
+        configurar(Accion.EVOLUCIONAR, tieneEvolucionJugable());
+        vista.configurarAccion(Accion.GUARDAR, true, null);
     }
 
-    private void configurar(Accion accion, Partida.Resultado resultado) {
-        vista.configurarAccion(accion, resultado.exito(), resultado.mensaje());
+    private void configurar(Accion accion, Partida.Resultado r) {
+        vista.configurarAccion(accion, r.exito(), r.mensaje());
     }
 
-    // Utilidades
+    private Partida.Resultado tieneEntrenadorJugable() {
+        Partida.Resultado base = partida.validarTurnoActivo();
+        if (!base.exito()) return base;
+        for (ClaseCarta c : partida.getJugadorActual().getMano()) {
+            if (c instanceof CartaEntrenador e && partida.validarJugarEntrenador(e).exito()) {
+                return new Partida.Resultado(true, null);
+            }
+        }
+        return new Partida.Resultado(false, "No tienes una carta de entrenador que puedas jugar ahora");
+    }
 
-    // La carta de la mano que esta seleccionada, o null si no hay ninguna.
-    // La vista dice la posicion y el controlador la traduce a la carta del modelo.
+    private Partida.Resultado tieneEvolucionJugable() {
+        Partida.Resultado base = partida.validarTurnoActivo();
+        if (!base.exito()) return base;
+        for (ClaseCarta c : partida.getJugadorActual().getMano()) {
+            if (c instanceof ClaseEvolucion e && !partida.getObjetivosEvolucion(e).isEmpty()) {
+                return new Partida.Resultado(true, null);
+            }
+        }
+        return new Partida.Resultado(false, "No tienes una evolucion jugable en este momento");
+    }
+
+    private void anunciarFin() {
+        Jugador ganador = partida.getGanador();
+        vista.agregarLog(ganador.getNombre() + " gana la partida (" + partida.getMotivo() + ")");
+        vista.anunciarGanador(ganador, partida.getMotivo());
+
+        // En consola se pregunta en texto; en GUI se mantiene el flujo por pantallas.
+        if (modoConsola) {
+            if (vista.preguntarOtraPartida()) {
+                vista.limpiarLog();
+                vista.mostrarInicio();
+            } else {
+                vista.cerrar();
+            }
+            return;
+        }
+
+        if (vista.preguntarOtraPartida()) {
+            vista.limpiarLog();
+            vista.mostrarInicio();
+        } else {
+            vista.cerrar();
+        }
+    }
+
+    // Ayudas para no repetir conversiones de listas.
+
     private ClaseCarta cartaSeleccionada() {
         int i = vista.getIndiceCartaSeleccionada();
         List<ClaseCarta> mano = partida.getJugadorActual().getMano();
@@ -331,18 +665,15 @@ public class ControladorJuego implements OyentePartida {
         return mano.get(i);
     }
 
-    private List<String> nombres(List<? extends ClaseCarta> cartas) {
-        List<String> nombres = new ArrayList<>();
-        for (ClaseCarta c : cartas) nombres.add(c.getNombre());
-        return nombres;
+    private static List<String> nombres(List<ClasePokemon> pokemons) {
+        List<String> res = new ArrayList<>();
+        for (ClasePokemon p : pokemons) res.add(p.getNombre());
+        return res;
     }
 
-    // Nombre y PS de cada Pokemon.
-    private List<String> etiquetas(List<ClasePokemon> pokemones) {
-        List<String> etiquetas = new ArrayList<>();
-        for (ClasePokemon p : pokemones) {
-            etiquetas.add(p.getNombre() + " (" + p.getPsActual() + "/" + p.getPsMax() + " PS)");
-        }
-        return etiquetas;
+    private static List<String> etiquetas(List<ClasePokemon> pokemons) {
+        List<String> res = new ArrayList<>();
+        for (ClasePokemon p : pokemons) res.add(p.resumen());
+        return res;
     }
 }
