@@ -1,0 +1,23 @@
+FORMATO=MAZO_TCG_V1
+NOMBRE=Mazo Fuego y Rayo
+CARTAS
+Charmander
+Charmander
+Charmeleon
+Charmeleon
+Charizard
+Pikachu
+Pikachu
+Raichu
+Moltres ex
+Moltres ex
+Zapdos ex
+Zapdos ex
+Pocion
+Pocion
+Poke Ball
+Poke Ball
+Turbo Velocidad
+Turbo Velocidad
+Investigacion del Profesor
+Investigacion del Profesor

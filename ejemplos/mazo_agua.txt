@@ -1,0 +1,23 @@
+FORMATO=MAZO_TCG_V1
+NOMBRE=Mazo Agua
+CARTAS
+Squirtle
+Squirtle
+Wartortle
+Wartortle
+Blastoise
+Magikarp
+Magikarp
+Gyarados
+Articuno ex
+Articuno ex
+Jigglypuff
+Jigglypuff
+Misty
+Misty
+Pocion
+Pocion
+Poke Ball
+Poke Ball
+Turbo Velocidad
+Turbo Velocidad
