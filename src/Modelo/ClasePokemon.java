@@ -91,6 +91,27 @@ public class ClasePokemon extends ClaseCarta {
     public List<ClaseTipo> getEnergias(){
         return Collections.unmodifiableList(energias); 
     }
+
+    public String resumen() {
+        StringBuilder sb = new StringBuilder();
+        sb.append(getNombre())
+          .append(" [").append(getTipo().getSimbolo()).append("] ")
+          .append(getPsActual()).append("/").append(getPsMax()).append(" PS");
+        if (!energias.isEmpty()) {
+            sb.append(" | Energia: ");
+            for (ClaseTipo e : energias) sb.append(e.getSimbolo());
+        }
+        if (!ataques.isEmpty()) {
+            sb.append(" | Atq: ");
+            for (int i = 0; i < ataques.size(); i++) {
+                if (i > 0) sb.append(", ");
+                ClaseAtaque a = ataques.get(i);
+                sb.append(a.getNombre()).append("(").append(a.getDanioBase()).append(")");
+            }
+        }
+        return sb.toString();
+    }
+
     //Metodos del mini proyecto 2
 
     public boolean esBasico(){ 
