@@ -184,16 +184,51 @@ public class VistaGUI extends JFrame implements VistaJuego {
     //este devuelve el indice elegido o -1 si cancela, si no se permite cancelar vuelve a preguntar
     @Override
     public int pedirOpcion(String titulo, List<String> opciones, boolean permitirCancelar) {
-        List<String> botones = new ArrayList<>(opciones);
-        if (permitirCancelar) botones.add("Cancelar");
-
-        while (true) {
-            int r = JOptionPane.showOptionDialog(this, titulo, "Elige una opcion",
-                    JOptionPane.DEFAULT_OPTION, JOptionPane.QUESTION_MESSAGE,
-                    null, botones.toArray(), botones.get(0));
-            if (r >= 0 && r < opciones.size()) return r;
-            if (permitirCancelar) return -1;
+        // Se muestra como lista para evitar ventanas muy anchas cuando hay muchas opciones/rutas.
+        List<String> opcionesMostradas = new ArrayList<>();
+        for (String opcion : opciones) {
+            opcionesMostradas.add(resumirOpcion(opcion));
         }
+        if (permitirCancelar) {
+            opcionesMostradas.add("Cancelar");
+        }
+
+        String mensaje = titulo;
+        if (opciones.size() > 4) {
+            StringBuilder detalle = new StringBuilder(titulo).append("\n\nOpciones:");
+            for (int i = 0; i < opciones.size(); i++) {
+                detalle.append("\n").append(i + 1).append(". ").append(resumirOpcion(opciones.get(i)));
+            }
+            mensaje = detalle.toString();
+        }
+
+        Object seleccionInicial = opcionesMostradas.isEmpty() ? null : opcionesMostradas.get(0);
+        while (true) {
+            Object elegido = JOptionPane.showInputDialog(
+                    this,
+                    mensaje,
+                    "Elige una opcion",
+                    JOptionPane.QUESTION_MESSAGE,
+                    null,
+                    opcionesMostradas.toArray(),
+                    seleccionInicial
+            );
+            if (elegido == null) {
+                if (permitirCancelar) return -1;
+                continue;
+            }
+            int indice = opcionesMostradas.indexOf(elegido.toString());
+            if (indice >= 0 && indice < opciones.size()) return indice;
+            if (permitirCancelar && indice == opciones.size()) return -1;
+        }
+    }
+
+    private String resumirOpcion(String opcion) {
+        if (opcion == null) return "";
+        String texto = opcion.trim();
+        int max = 55;
+        if (texto.length() <= max) return texto;
+        return texto.substring(0, max - 3) + "...";
     }
 
     //la GUI guarda el mensaje y lo muestra junto con la pregunta de "jugar otra partida"
