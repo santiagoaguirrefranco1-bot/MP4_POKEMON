@@ -3,11 +3,10 @@
 Proyecto MP4 (Java SE, MVC) basado en el MP3 de Pokemon TCG Pocket.
 
 ## Integrantes
-- COMPLETAR: Nombre integrante 1
-- COMPLETAR: Nombre integrante 2
-- COMPLETAR: Nombre integrante 3
+- Juan Diego Garzón Marín.
+- Santiago Aguirre Franco.
+- Johan Benitez Quiñonez.
 
-> Nota: actualicen esta sección con los nombres reales del equipo antes de la entrega final.
 
 ## Estructura (MVC)
 - `src/Modelo/`: lógica del juego, reglas, entidades y persistencia.
