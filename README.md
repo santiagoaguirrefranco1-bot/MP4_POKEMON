@@ -3,9 +3,9 @@
 Proyecto MP4 (Java SE, MVC) basado en el MP3 de Pokemon TCG Pocket.
 
 ## Integrantes
-- Juan Diego Garzón Marín.
-- Santiago Aguirre Franco.
-- Johan Benitez Quiñonez.
+- Juan Diego Garzón Marín
+- Santiago Aguirre Franco
+- Johan Benitez Quiñonez
 
 
 ## Estructura (MVC)
@@ -13,6 +13,20 @@ Proyecto MP4 (Java SE, MVC) basado en el MP3 de Pokemon TCG Pocket.
 - `src/Vista/`: consola y GUI (sin lógica de reglas ni I/O de archivos).
 - `src/Controlador/`: coordina vista/modelo y maneja excepciones para mostrar mensajes.
 - `src/App.java`: punto de entrada.
+
+## Capturas de pantalla (MP4)
+
+**Persistencia — slots de partida.** Diálogo para cargar una partida guardada. muestra los 4 slots, la opción de cargar desde otra ruta y la de eliminar una partida guardada
+
+![Persistencia: slots de partida](img/MP4_Persistencia_Slots.jpeg)
+
+**Excepciones — archivo corrupto.** Mensaje mostrado al intentar cargar como partida un archivo con formato inválido (`ArchivoCorruptoException` capturada en el controlador)
+
+![Excepción: archivo de partida corrupto](img/MP4_Excepcion_ArchivoCorrupto.jpeg)
+
+**Estructuras de datos — `Mazo.java`.** Uso de `ArrayDeque` para el robo de cartas, `LinkedHashSet` para los tipos sin duplicados y `HashMap` para contar las copias por nombre
+
+![Estructuras de datos en Mazo.java](img/MP4_Estructuras_Datos.jpeg)
 
 ## Requisitos implementados
 
@@ -77,28 +91,3 @@ Serialización de Pokémon:
 - `ejemplos/mazo_fuego_rayo.txt`
 - `ejemplos/mazo_agua.txt`
 - `ejemplos/partida_slot_1.txt` (partida guardada de ejemplo / slot 1)
-
-## Compilación y ejecución
-
-### Consola
-```bash
-javac -d bin $(find src -name "*.java")
-java -cp bin App consola
-```
-
-### GUI
-```bash
-javac -d bin $(find src -name "*.java")
-java -cp bin App gui
-```
-
-En Windows (PowerShell), compilar con:
-```powershell
-$files = Get-ChildItem -Recurse src -Filter *.java | ForEach-Object { $_.FullName }
-javac -d bin $files
-java -cp bin App consola
-```
-
-## Notas
-- Las vistas no realizan lectura/escritura de archivos; solo piden rutas/opciones y muestran mensajes.
-- La persistencia usa `java.nio.file.Files`/`Path` (Java SE).
