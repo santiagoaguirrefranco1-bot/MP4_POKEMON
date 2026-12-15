@@ -28,11 +28,11 @@ public class VistaConsola implements VistaJuego {
     // Menu del turno
     private static final Accion[] MENU = {
         Accion.ENERGIA, Accion.ENTRENADOR, Accion.BANCO, Accion.RETIRAR,
-        Accion.ATACAR, Accion.PASAR, Accion.EVOLUCIONAR
+        Accion.ATACAR, Accion.PASAR, Accion.EVOLUCIONAR, Accion.GUARDAR
     };
     private static final String[] TEXTO_MENU = {
         "Adjuntar energia de zona", "Jugar carta de entrenador", "Colocar Pokemon en banco",
-        "Retirar Pokemon activo", "Atacar", "Pasar turno", "Evolucionar Pokemon"
+        "Retirar Pokemon activo", "Atacar", "Pasar turno", "Evolucionar Pokemon", "Guardar partida"
     };
 
     private final String[] nombresMazos;
@@ -320,6 +320,12 @@ public class VistaConsola implements VistaJuego {
     @Override
     public void agregarLog(String mensaje) {
         mostrarMensaje(mensaje);
+    }
+
+    @Override
+    public String pedirTexto(String mensaje) {
+        System.out.print(mensaje + ": ");
+        return leerLinea().trim();
     }
 
     //el estado que manda el controlador

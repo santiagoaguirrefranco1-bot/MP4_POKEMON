@@ -23,7 +23,9 @@ public class App {
                 // La consola usa UTF-8 para que se vean bien los simbolos del juego.
                 System.setOut(new PrintStream(System.out, true, StandardCharsets.UTF_8));
                 VistaJuego vista = new VistaConsola(mazos, entrada);
-                new ControladorJuego(vista).iniciar();
+                ControladorJuego controlador = new ControladorJuego(vista);
+                controlador.configurarModoConsola(true);
+                controlador.iniciar();
             }
             case "gui" -> SwingUtilities.invokeLater(() -> {
                 VistaJuego vista = new VistaGUI(mazos);

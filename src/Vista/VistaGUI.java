@@ -230,6 +230,12 @@ public class VistaGUI extends JFrame implements VistaJuego {
         log.setCaretPosition(log.getDocument().getLength()); // baja el scroll al final
     }
 
+    @Override
+    public String pedirTexto(String mensaje) {
+        String r = JOptionPane.showInputDialog(this, mensaje, "Entrada", JOptionPane.QUESTION_MESSAGE);
+        return r == null ? null : r.trim();
+    }
+
     //  ---- botones de accion ----
 
     //habilita o deshabilita una accion. Si no se puede, el motivo queda como tooltip
