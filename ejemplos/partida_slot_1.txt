@@ -1,0 +1,34 @@
+FORMATO=PARTIDA_TCG_V1
+TURNO=1
+INDICE_ACTUAL=0
+TURNO_EN_CURSO=true
+TURNOS_JUGADOS=1,0
+PENDIENTE_ACTIVO=-1
+GANADOR=-1
+MOTIVO=
+[JUGADOR]
+NOMBRE=Ash
+PUNTOS_PREMIO=0
+ZONA_ENERGIA=FUEGO
+ENERGIA_DISPONIBLE=true
+SOPORTE_JUGADO=false
+REDUCCION_RETIRADA=0
+ACTIVO=Charmander;60;0;
+BANCO=Pikachu;60;0;
+MANO=Charmeleon,Moltres ex,Pocion,Poke Ball,Turbo Velocidad
+DESCARTE=
+MAZO=Charmander,Charmeleon,Charizard,Pikachu,Raichu,Moltres ex,Zapdos ex,Zapdos ex,Pocion,Poke Ball,Turbo Velocidad,Investigacion del Profesor,Investigacion del Profesor
+[/JUGADOR]
+[JUGADOR]
+NOMBRE=Misty
+PUNTOS_PREMIO=0
+ZONA_ENERGIA=AGUA
+ENERGIA_DISPONIBLE=false
+SOPORTE_JUGADO=false
+REDUCCION_RETIRADA=0
+ACTIVO=Squirtle;60;0;
+BANCO=Magikarp;30;0;
+MANO=Wartortle,Articuno ex,Pocion,Misty,Turbo Velocidad
+DESCARTE=
+MAZO=Squirtle,Wartortle,Blastoise,Magikarp,Gyarados,Articuno ex,Jigglypuff,Jigglypuff,Misty,Pocion,Poke Ball,Poke Ball,Turbo Velocidad
+[/JUGADOR]

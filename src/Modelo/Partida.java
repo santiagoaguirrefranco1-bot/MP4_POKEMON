@@ -177,6 +177,10 @@ public class Partida {
         }
     }
 
+    public void iniciarTurno() {
+        comenzarTurno();
+    }
+
     public void comenzarTurno() {
         if (ganador != null || turnoEnCurso) return;
 
@@ -203,8 +207,12 @@ public class Partida {
         anunciar("- Turno " + turno + ": " + actual.getNombre() + " -");
     }
 
+    public Resultado validarPasarTurno() {
+        return validarTurnoActivo();
+    }
+
     public void pasarTurno() throws AccionNoPermitidaException {
-        exigir(validarTurnoActivo());
+        exigir(validarPasarTurno());
         anunciar(getJugadorActual().getNombre() + " pasa el turno.");
         cerrarTurno();
     }
@@ -225,6 +233,10 @@ public class Partida {
         }
         return ok();
 }
+
+    public Resultado puedeAdjuntarEnergia() {
+        return validarAdjuntarEnergia();
+    }
 
     public void adjuntarEnergia(ClasePokemon destino) throws AccionNoPermitidaException {
         exigir(validarAdjuntarEnergia());
@@ -366,6 +378,14 @@ public class Partida {
 
     // Accion: retirar Pokemon activo
 
+    public Resultado validarRetirarActivo() {
+        return validarRetirar();
+    }
+
+    public void retirarActivo(int indiceBanco) throws AccionNoPermitidaException {
+        retirar(indiceBanco);
+    }
+
     public Resultado validarRetirar() {
         Resultado r = validarTurnoActivo();
         if (!r.exito()) return r;
@@ -396,6 +416,18 @@ public class Partida {
     // Accion: atacar
 
     //Para habilitar el boton "Atacar" (antes de elegir cual ataque).
+    public List<ClaseAtaque> getAtaquesDisponibles() {
+        List<ClaseAtaque> disponibles = new ArrayList<>();
+        ClasePokemon activo = getJugadorActual().getActivo();
+        if (activo == null) return disponibles;
+        for (ClaseAtaque ataque : activo.getAtaques()) {
+            if (activo.puedeAtacar(ataque)) {
+                disponibles.add(ataque);
+            }
+        }
+        return disponibles;
+    }
+
     public Resultado validarAtacar() {
         Resultado r = validarTurnoActivo();
         if (!r.exito()) return r;
@@ -496,7 +528,7 @@ public class Partida {
         motivo = razon;
     }
 
-    private Resultado validarTurnoActivo() {
+    public Resultado validarTurnoActivo() {
         if (ganador != null) return error("La partida ya termino.");
         if (!turnoEnCurso) return error("El turno todavia no ha comenzado.");
         if (pendienteActivo != null) return error("Falta elegir el nuevo Pokemon activo.");
